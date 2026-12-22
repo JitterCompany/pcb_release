@@ -22,6 +22,9 @@ INTERFACE = ("attestations", "reference", "interface")
 # Footprint confirmations (which pad a polarity mark is at). A footprint is
 # the same on every board, so these belong in the library too.
 FOOTPRINTS = os.path.join("attestations", "footprints.toml")
+# Symbols whose pin names only number the pins (numbered.py): per symbol, so
+# they belong in the library too.
+NUMBERED = os.path.join("attestations", "numbered_symbols.toml")
 
 
 def _git_root(path):
@@ -110,7 +113,7 @@ def uncommitted(root):
     try:
         r = subprocess.run(["git", "-C", root, "status", "--porcelain",
                             "--untracked-files=all", "--", os.path.join(*SIGNED),
-                            os.path.join(*INTERFACE), FOOTPRINTS],
+                            os.path.join(*INTERFACE), FOOTPRINTS, NUMBERED],
                            capture_output=True, text=True, timeout=10)
     except Exception:                                            # noqa: BLE001
         return []

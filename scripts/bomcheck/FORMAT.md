@@ -7,6 +7,7 @@ comments stay. They live in `attestations/` beside the board folder.
     attestations/
       exemptions.toml        parts excused from the datasheet rule
       footprints.toml        footprint polarity marks a person confirmed
+      numbered_symbols.toml  symbols whose pin names only number the pins
       waivers.toml           design findings accepted, or known issues of a rev
       reference/datasheet/   THE DATABASE. Only these files are checked against.
       reference/interface/   signed interface tables (see below)
@@ -40,6 +41,8 @@ on the board. It can live in two places:
 - Footprint confirmations (`footprints.toml`, which pad a polarity mark is
   at) follow the same rules: a footprint is the same on every board. The
   wizard proposes the library; for the same footprint, the board's own wins.
+- `numbered_symbols.toml` (symbols a person confirmed name their pins only by
+  number, such as a generic connector) follows the same rules, per symbol.
 - Everything else (drafts, waivers, exemptions, review files) stays with the board.
 
 ## A reference file

@@ -17,6 +17,7 @@ import datasheet as D
 import decisions as DC
 import exempt as EX
 import footprint as FP
+import numbered as NS
 import polarity as PO
 import pintable as P
 import tomlite
@@ -150,8 +151,10 @@ INTERFACE_DRAFTS = os.path.join("draft", "interface")
 
 # Pin names that carry no function: a connector's Pin_1, a choke's "1".
 # KiCad's generic connectors name their pins Pin_1..Pin_N, and the mounting
-# tabs of the *_MountingPin variants MountPin: numbering, not names.
-_NUMBERISH = re.compile(r"^(pin_?)?\d+$|^[~-]?$|^mount_?pin$", re.I)
+# tabs of the *_MountingPin variants MountPin. Mounting tabs, shields and
+# thermal pads (MP, SH, Shield, PAD) carry no signal name either.
+_NUMBERISH = re.compile(r"^(pin_?)?\d+$|^[~-]?$|^(mount_?pin|mp\d*|sh(ield)?\d*|pad)$",
+                        re.I)
 
 
 def numbered_only(pins):
@@ -211,21 +214,22 @@ def interface_draft_path(att, name, lib_id):
                         f"{safe(name)}-{safe(lib_id.partition(':')[2] or lib_id)}.toml")
 
 
-def names_unchecked(ln):
+def names_unchecked(ln, numbered=()):
     """A signed numbered-only part table on a symbol that names its pins
-    (more than two): the datasheet checks the numbering, nothing the names."""
+    (more than two): the datasheet checks the numbering, nothing the names.
+    Not for a symbol a person confirmed only numbers its pins (`numbered`)."""
     c = ln.comp
     return (ln.table is not None and ln.table.numbered and len(c.pins) > 2
-            and not numbered_only(c.pins))
+            and not numbered_only(c.pins) and c.libsource not in numbered)
 
 
-def interface_items(ln, docs, drafts):
+def interface_items(ln, docs, drafts, numbered=()):
     """The symbol's names against its interface table, when it names an
     interface or when its datasheet only numbers the pins."""
     c = ln.comp
     name = interface_of(c)
     if not name:
-        if not names_unchecked(ln):
+        if not names_unchecked(ln, numbered):
             return []
         _f, other, _v = find_interface(docs, "", c.libsource)
         what = (f"a signed table for interface {other.interface} covers this "
@@ -345,6 +349,7 @@ def collect(parts, att, project=None, rev=None, waived=None):
     drafts = load_docs(att, "draft")
     interfaces = interface_docs(att, project)
     iface_drafts = load_docs(att, INTERFACE_DRAFTS)
+    numbered = NS.load_all(att, project)
     review = os.path.join(att, "review")
     lines = lines_of(parts)
     items = []
@@ -406,7 +411,7 @@ def collect(parts, att, project=None, rev=None, waived=None):
                               "names half typed"))
             continue
         items += _table_items(ln, promoted)
-        items += interface_items(ln, interfaces, iface_drafts)
+        items += interface_items(ln, interfaces, iface_drafts, numbered)
         if var is not None and var.polarity and var.marked:
             items += datasheet_items(ln, var)
 

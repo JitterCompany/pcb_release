@@ -3083,13 +3083,61 @@ def test_waiver_for_one_board():
 
 def test_generic_mounting_pin_is_numbering():
     """Conn_01xNN_MountingPin names its pins Pin_1..Pin_N and MountPin. That
-    is numbering, so a numbers-only datasheet table checks all of it."""
+    is numbering, as are MP, SH and PAD tabs, so a numbers-only datasheet
+    table checks all of it."""
     import todo as TD
     pins = [N.Pin(str(i), f"Pin_{i}", "passive") for i in range(1, 5)]
-    check(TD.numbered_only(pins + [N.Pin("5", "MountPin", "passive")]),
-          "mountpin: a generic connector with mounting tabs names nothing")
+    for tab in ("MountPin", "MP", "MP2", "SH", "Shield", "PAD"):
+        check(TD.numbered_only(pins + [N.Pin("5", tab, "passive")]),
+              f"mountpin: {tab} names nothing")
     check(not TD.numbered_only(pins + [N.Pin("5", "SHIELD_GND", "passive")]),
           "mountpin: a real name still counts as a name")
+
+
+def test_symbol_confirmed_as_numbered():
+    """A person can say a symbol's names only number its pins. The
+    confirmation is per symbol, and a library one reaches every board."""
+    import tempfile
+    import library as LIB
+    import numbered as NS
+    import todo as TD
+    import wizard as WZ
+    base = tempfile.mkdtemp()
+    lib_att = os.path.join(base, "lib", "attestations")
+    att = os.path.join(base, "board", "attestations")
+    os.makedirs(lib_att)
+    os.makedirs(att)
+    NS.add(lib_att, "Lib:Conn_A", "A. Person", "2026-01-01")
+    saved = LIB.read_roots
+    LIB.read_roots = lambda project: [os.path.join(base, "lib")]
+    try:
+        check(NS.load_all(att, "board") == {"Lib:Conn_A"},
+              "numbered: a library confirmation reaches the board")
+    finally:
+        LIB.read_roots = saved
+
+    class Comp:
+        libsource = "Lib:Conn_A"
+        pins = [N.Pin("1", "A1", "passive"), N.Pin("2", "B1", "passive"),
+                N.Pin("3", "C1", "passive")]
+
+    class Table:
+        numbered = True
+
+    class Ln:
+        comp, table = Comp(), Table()
+    check(TD.names_unchecked(Ln()), "numbered: named pins are asked about")
+    check(not TD.names_unchecked(Ln(), {"Lib:Conn_A"}),
+          "numbered: a confirmed symbol is not asked again")
+
+    feed = iter(["n"])
+    w = WZ.Wizard(att, "", [], [], ask=lambda p: next(feed),
+                  say=lambda t: None, auto_open=False)
+    w.by, w.today = "A. Person", "2026-01-01"
+    item = type("It", (), {"detail": "nothing checks the names"})()
+    w.do_interface_unset(item, Ln())
+    check(NS.load(att) == {"Lib:Conn_A"},
+          "numbered: the wizard records the answer for the symbol")
 
 
 def test_two_clones_of_one_library():
@@ -3161,6 +3209,7 @@ def main():
                test_unfilled_stub_says_so, test_no_connect_is_agreement,
                test_signed_tables_stay_valid, test_two_clones_of_one_library,
                test_generic_mounting_pin_is_numbering,
+               test_symbol_confirmed_as_numbered,
                test_footprint_marks_from_the_library,
                test_waiver_for_one_board, test_defect_is_caught, test_polarity_is_not_lost,
                test_reference_pdf_to_pin_table, test_whole_token_matching,

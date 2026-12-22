@@ -25,6 +25,7 @@ import datasheet as D
 import decisions as DC
 import exempt as EX
 import footprint as FP
+import numbered as NS
 import interface as IF
 import netlist as N
 import pintable as P
@@ -943,6 +944,15 @@ class Wizard:
     def do_interface_unset(self, it, ln):
         c = ln.comp
         self.tell(it.detail[0].upper() + it.detail[1:] + ".")
+        ans = self.ask("    Its pin names", ["n", "i"],
+                       labels={"n": "only number the pins (a generic symbol)",
+                               "i": "follow an interface spec"})
+        if ans == "n":
+            att = self.confirmation_att()
+            NS.add(att, c.libsource, self.by, self.today)
+            self.say(f"    recorded in {self.rel(NS.path_of(att))}: "
+                     f"{c.libsource} is not asked again")
+            return
         self.tell("bomcheck does not edit symbol libraries: add the field in "
                   "the symbol editor, then Update Symbols from Library in the "
                   "schematic. Until then the names stay open.")
@@ -1279,14 +1289,14 @@ class Wizard:
         self.show_footprints(ln, it.refs)
         ans = self.ask("    marked pad (1, 2, or n = no marking)", ["1", "2", "n"],
                        labels={"1": "pad 1", "2": "pad 2", "n": "no marking"})
-        att = self.footprint_att()
+        att = self.confirmation_att()
         FP.add_signed(att, name, "" if ans == "n" else ans, self.by, self.today)
         self.say(f"    recorded in {self.rel(FP.signed_path(att))}")
 
-    def footprint_att(self):
-        """The attestations folder a footprint confirmation goes to: the
-        component library, for every board, unless the person says this
-        project only. A footprint is no more board-specific than a part."""
+    def confirmation_att(self):
+        """The attestations folder a footprint or symbol confirmation goes
+        to: the component library, for every board, unless the person says
+        this project only. Neither is more board-specific than a part."""
         if not self.library:
             return self.att
         where = self.save_to if self.save_to in ("library", "project") else ""
