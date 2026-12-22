@@ -37,6 +37,9 @@ on the board. It can live in two places:
   lists the library's tables that are not committed yet.
 - Interface tables follow the same rules, in `reference/interface/`. For the
   same symbol, the board's own wins.
+- Footprint confirmations (`footprints.toml`, which pad a polarity mark is
+  at) follow the same rules: a footprint is the same on every board. The
+  wizard proposes the library; for the same footprint, the board's own wins.
 - Everything else (drafts, waivers, exemptions, review files) stays with the board.
 
 ## A reference file

@@ -331,6 +331,19 @@ def load_signed(att):
             for d in tomlite.load(path).get("footprint") or [] if d.get("by")}
 
 
+def signed_marks(att, project):
+    """{footprint name: marked pad} from the board's footprints.toml and the
+    component libraries'. A footprint is the same part on every board, so a
+    confirmation in the library holds for all of them. The board's own entry
+    wins, so a project can override a footprint for itself."""
+    import library as LIB
+    out = {}
+    for root in reversed(LIB.read_roots(project) if project else []):
+        out.update(load_signed(os.path.join(root, "attestations")))
+    out.update(load_signed(att))
+    return out
+
+
 def add_signed(att, name, pad, by, on):
     import tomlite
     path = signed_path(att)
@@ -350,7 +363,7 @@ def board_marks(project, att):
     pcbs = glob.glob(os.path.join(project, "*.kicad_pcb"))
     if len(pcbs) != 1:
         return {}
-    signed = load_signed(att)
+    signed = signed_marks(att, project)
     out = {}
     for ref, block in footprint_blocks(open(pcbs[0], encoding="utf-8").read()).items():
         fp = Footprint(block)

@@ -19,6 +19,9 @@ SIGNED = ("attestations", "reference", "datasheet")
 # Signed interface tables: what an interface spec says each pin of a symbol
 # is. Keyed to symbols, not MPNs, so they belong in the library too.
 INTERFACE = ("attestations", "reference", "interface")
+# Footprint confirmations (which pad a polarity mark is at). A footprint is
+# the same on every board, so these belong in the library too.
+FOOTPRINTS = os.path.join("attestations", "footprints.toml")
 
 
 def _git_root(path):
@@ -101,13 +104,13 @@ def scope_of(lib_id, project):
 
 
 def uncommitted(root):
-    """-> [relative path] of signed tables (datasheet and interface) in a
-    library that git does not have yet: they reach other boards only through
-    a commit there."""
+    """-> [relative path] of signed tables (datasheet and interface) and
+    footprint confirmations in a library that git does not have yet: they
+    reach other boards only through a commit there."""
     try:
         r = subprocess.run(["git", "-C", root, "status", "--porcelain",
                             "--untracked-files=all", "--", os.path.join(*SIGNED),
-                            os.path.join(*INTERFACE)],
+                            os.path.join(*INTERFACE), FOOTPRINTS],
                            capture_output=True, text=True, timeout=10)
     except Exception:                                            # noqa: BLE001
         return []
