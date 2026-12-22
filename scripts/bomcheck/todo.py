@@ -149,7 +149,9 @@ FIELD = "Pinout_Spec"
 INTERFACE_DRAFTS = os.path.join("draft", "interface")
 
 # Pin names that carry no function: a connector's Pin_1, a choke's "1".
-_NUMBERISH = re.compile(r"^(pin_?)?\d+$|^[~-]?$", re.I)
+# KiCad's generic connectors name their pins Pin_1..Pin_N, and the mounting
+# tabs of the *_MountingPin variants MountPin: numbering, not names.
+_NUMBERISH = re.compile(r"^(pin_?)?\d+$|^[~-]?$|^mount_?pin$", re.I)
 
 
 def numbered_only(pins):

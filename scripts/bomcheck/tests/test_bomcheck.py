@@ -3081,6 +3081,17 @@ def test_waiver_for_one_board():
           "waiver: remove finds a waiver with a board")
 
 
+def test_generic_mounting_pin_is_numbering():
+    """Conn_01xNN_MountingPin names its pins Pin_1..Pin_N and MountPin. That
+    is numbering, so a numbers-only datasheet table checks all of it."""
+    import todo as TD
+    pins = [N.Pin(str(i), f"Pin_{i}", "passive") for i in range(1, 5)]
+    check(TD.numbered_only(pins + [N.Pin("5", "MountPin", "passive")]),
+          "mountpin: a generic connector with mounting tabs names nothing")
+    check(not TD.numbered_only(pins + [N.Pin("5", "SHIELD_GND", "passive")]),
+          "mountpin: a real name still counts as a name")
+
+
 def test_two_clones_of_one_library():
     """--library names the clone tables are signed into; the board also pins
     the same library as a submodule. Each table is read once, from the
@@ -3149,6 +3160,7 @@ def main():
     for fn in (test_drawing_labels_give_names_not_numbering,
                test_unfilled_stub_says_so, test_no_connect_is_agreement,
                test_signed_tables_stay_valid, test_two_clones_of_one_library,
+               test_generic_mounting_pin_is_numbering,
                test_footprint_marks_from_the_library,
                test_waiver_for_one_board, test_defect_is_caught, test_polarity_is_not_lost,
                test_reference_pdf_to_pin_table, test_whole_token_matching,
