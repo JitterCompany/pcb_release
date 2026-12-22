@@ -251,6 +251,7 @@ code    = "polarity.bidirectional_on_marked"
 refs    = ["D19"]
 pins    = ["7"]         # optional, pin differences only
 for_rev = "2.0"         # optional, see below
+board   = "main-board"  # optional, see below
 about   = "SMA6J13CA-TR; Device:D_TVS; Diode_SMD:D_SMA; bidirectional symbol on ..."
 note    = "harmless; unmarked footprint in rev 3"
 by      = "A. Person"
@@ -263,6 +264,10 @@ on      = "2026-09-30"
   is exactly this value. Any other revision fails the finding again, with a
   note that it was a known issue of the old revision: fix it, or carry it over
   on purpose (the wizard offers both). Without `for_rev`: accepted for good.
+- `board`: the waiver holds for that board only (its project folder name).
+  `attestations/` sits beside the board folders, so all boards of a repo share
+  one `waivers.toml`; without `board`, every board would use the waiver and
+  report it as stale when it does not occur there. The wizard always writes it.
 - `about` is written by the tool when you waive: what the finding was about,
   for whoever reads the file after a symbol or part number changed. Context
   only, never matched.

@@ -1243,7 +1243,7 @@ class Wizard:
             note = self.ask("    why (a note is required)")
         WV.add(self.att, it.code, it.refs, note, self.by, self.today,
                pins=pins, until=self.rev if ans == "k" else "",
-               about=_about(self.line, it.detail))
+               about=_about(self.line, it.detail), board=self.board_name())
         self.say(f"    recorded in {self.rel(WV.path_of(self.att))}")
 
     def do_waiver_expired(self, it, ln):
@@ -1266,6 +1266,11 @@ class Wizard:
 
     def do_waiver_invalid(self, it, ln):
         self.tell(f"{it.detail}. Edit {self.rel(WV.path_of(self.att))} by hand.")
+
+    def board_name(self):
+        """The project folder: a waiver is written for this board only, as
+        boards in one repo share attestations/waivers.toml."""
+        return os.path.basename(os.path.abspath(self.project)) if self.project else ""
 
     def do_footprint_mark(self, it, ln):
         name = it.detail
@@ -1386,7 +1391,7 @@ class Wizard:
                     note = self.ask("      why (a note is required)")
                 WV.add(self.att, code, ln.refs, note, self.by,
                        self.today, pins=[f["pin"]], until=self.rev,
-                       about=_about(ln, f["msg"]))
+                       about=_about(ln, f["msg"]), board=self.board_name())
 
     def settle_units(self, path, ln, mixed):
         """A dual part where one symbol unit holds pins of both devices."""
@@ -1408,7 +1413,7 @@ class Wizard:
                 note = self.ask("      why (a note is required)")
             WV.add(self.att, "pin_difference", ln.refs, note, self.by,
                    self.today, pins=pins, until=self.rev,
-                   about=_about(ln, mixed[0]["msg"]))
+                   about=_about(ln, mixed[0]["msg"]), board=self.board_name())
 
     def sign_and_promote(self, path, ln):
         """The answers just given are the check, so no second confirmation.

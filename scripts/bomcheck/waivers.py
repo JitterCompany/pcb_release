@@ -6,6 +6,7 @@
     refs    = ["D19"]
     pins    = ["7"]      # optional, pin differences only
     for_rev = "2.0"      # optional: only while the design is exactly rev 2.0
+    board   = "main-board" # optional: only for this board (its project folder)
     about   = "..."      # written by the tool: what it was about, for readers
     note    = "..."      # required: why
     by      = "..."      # required: who
@@ -18,6 +19,10 @@ again until it is fixed or waived again on purpose.
 A waiver is matched on its code, refs and pins, never on a message: messages
 get reworded, codes do not. A waiver that matches nothing any more fails too,
 so the file cannot quietly fill up with waivers for things long fixed.
+
+`attestations/` sits beside the board folders, so a repo with several boards
+shares one waivers.toml. `board` keeps a waiver to its own board: the others
+neither use it nor report it as stale. The wizard always writes it.
 """
 import os
 
@@ -32,14 +37,15 @@ HEADER = ("# Design findings accepted for good, or known issues of one revision.
 
 
 class Waiver:
-    __slots__ = ("code", "refs", "pins", "until", "about", "note", "by", "on",
-                 "used")
+    __slots__ = ("code", "refs", "pins", "until", "board", "about", "note", "by",
+                 "on", "used")
 
     def __init__(self, d):
         self.code = str(d.get("code", "")).strip()
         self.refs = [str(r).strip() for r in d.get("refs") or []]
         self.pins = [str(p).strip() for p in d.get("pins") or []]
         self.until = str(d.get("for_rev", "")).strip()
+        self.board = str(d.get("board", "")).strip()
         self.about = str(d.get("about", "")).strip()
         self.note = str(d.get("note", "")).strip()
         self.by = str(d.get("by", "")).strip()
@@ -57,14 +63,17 @@ def path_of(att):
     return os.path.join(att, "waivers.toml")
 
 
-def load(att):
+def load(att, board=""):
+    """The waivers for `board` (a project folder name): its own and those
+    without a board. Without `board`, all of them."""
     path = path_of(att)
     if not os.path.isfile(path):
         return []
-    return [Waiver(d) for d in tomlite.load(path).get("waiver") or []]
+    out = [Waiver(d) for d in tomlite.load(path).get("waiver") or []]
+    return [w for w in out if not board or not w.board or w.board == board]
 
 
-def add(att, code, refs, note, by, on, pins=(), until="", about=""):
+def add(att, code, refs, note, by, on, pins=(), until="", about="", board=""):
     path = path_of(att)
     text = open(path, encoding="utf-8").read() if os.path.isfile(path) else HEADER
     q = tomlite.quote
@@ -74,6 +83,8 @@ def add(att, code, refs, note, by, on, pins=(), until="", about=""):
         entry.append(f"pins    = [{', '.join(q(p) for p in pins)}]")
     if until:
         entry.append(f"for_rev = {q(until)}")
+    if board:
+        entry.append(f"board   = {q(board)}")
     if about:
         entry.append(f"about   = {q(about)}")
     entry += [f"note    = {q(note)}", f"by      = {q(by)}", f"on      = {q(on)}"]
@@ -88,7 +99,8 @@ def _blocks(text):
 
 def _is(entry, w):
     d = Waiver(tomlite.loads(entry).get("waiver", [{}])[0])
-    return (d.code, d.refs, d.pins, d.until) == (w.code, w.refs, w.pins, w.until)
+    return ((d.code, d.refs, d.pins, d.until, d.board) ==
+            (w.code, w.refs, w.pins, w.until, w.board))
 
 
 def _rewrite(att, w, change):
