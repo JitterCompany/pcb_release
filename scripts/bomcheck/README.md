@@ -76,7 +76,7 @@ happen:
 | pin names that differ | per pin: same pin (alias), table wrong (retype), or symbol wrong (fix it, or waive it) |
 | table misses pins | type the missing ones |
 | sign a table | only a signed table counts |
-| names nothing checks | the datasheet only numbers the pins and the symbol names them: give the symbol a `Pinout_Spec` field |
+| names nothing checks | the datasheet only numbers the pins and the symbol names them: say the names only number the pins (a generic symbol, recorded once per symbol), or give the symbol a `Pinout_Spec` field |
 | type an interface table | wizard shows the interface spec. Type or confirm each pin's name from it, and sign |
 | names that differ from the spec | per pin, as for a datasheet |
 
