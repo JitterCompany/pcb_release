@@ -3030,6 +3030,34 @@ def test_alias_blocks_name_their_symbols():
           "alias blocks: no alias is a button where a name is typed")
 
 
+def test_footprint_marks_from_the_library():
+    """A person's footprint confirmation in the component library holds for
+    every board; the board's own footprints.toml wins for that board."""
+    import tempfile
+    import footprint as FP
+    import library as LIB
+    base = tempfile.mkdtemp()
+    lib_att = os.path.join(base, "lib", "attestations")
+    att = os.path.join(base, "board", "attestations")
+    os.makedirs(lib_att)
+    os.makedirs(att)
+    FP.add_signed(lib_att, "Lib:CAP_A", "2", "A. Person", "2026-01-01")
+    FP.add_signed(lib_att, "Lib:CAP_B", "2", "A. Person", "2026-01-01")
+    FP.add_signed(att, "Lib:CAP_B", "1", "A. Person", "2026-01-01")
+    saved = LIB.read_roots
+    LIB.read_roots = lambda project: [os.path.join(base, "lib")]
+    try:
+        marks = FP.signed_marks(att, "board")
+    finally:
+        LIB.read_roots = saved
+    check(marks.get("Lib:CAP_A") == "2",
+          "footprint: a confirmation in the library reaches the board", str(marks))
+    check(marks.get("Lib:CAP_B") == "1",
+          "footprint: the board's own confirmation wins", str(marks))
+    check(FP.signed_marks(att, None) == {"Lib:CAP_B": "1"},
+          "footprint: without a project only the board's file is read")
+
+
 def test_two_clones_of_one_library():
     """--library names the clone tables are signed into; the board also pins
     the same library as a submodule. Each table is read once, from the
@@ -3097,7 +3125,8 @@ def test_signed_tables_stay_valid():
 def main():
     for fn in (test_drawing_labels_give_names_not_numbering,
                test_unfilled_stub_says_so, test_no_connect_is_agreement,
-               test_signed_tables_stay_valid, test_two_clones_of_one_library, test_defect_is_caught, test_polarity_is_not_lost,
+               test_signed_tables_stay_valid, test_two_clones_of_one_library,
+               test_footprint_marks_from_the_library, test_defect_is_caught, test_polarity_is_not_lost,
                test_reference_pdf_to_pin_table, test_whole_token_matching,
                test_near_family_never_merges, test_enumeration_xor_decoder,
                test_extract_matches_hand_transcription,

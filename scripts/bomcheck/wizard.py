@@ -1274,8 +1274,25 @@ class Wizard:
         self.show_footprints(ln, it.refs)
         ans = self.ask("    marked pad (1, 2, or n = no marking)", ["1", "2", "n"],
                        labels={"1": "pad 1", "2": "pad 2", "n": "no marking"})
-        FP.add_signed(self.att, name, "" if ans == "n" else ans, self.by, self.today)
-        self.say(f"    recorded in {self.rel(FP.signed_path(self.att))}")
+        att = self.footprint_att()
+        FP.add_signed(att, name, "" if ans == "n" else ans, self.by, self.today)
+        self.say(f"    recorded in {self.rel(FP.signed_path(att))}")
+
+    def footprint_att(self):
+        """The attestations folder a footprint confirmation goes to: the
+        component library, for every board, unless the person says this
+        project only. A footprint is no more board-specific than a part."""
+        if not self.library:
+            return self.att
+        where = self.save_to if self.save_to in ("library", "project") else ""
+        if not where:
+            name = os.path.basename(self.library)
+            ans = self.ask("    Save the confirmation in", ["l", "p"], "l",
+                           labels={"l": f"library ({name}), for every board",
+                                   "p": "this project only"})
+            where = "library" if ans == "l" else "project"
+        return (os.path.join(self.library, "attestations") if where == "library"
+                else self.att)
 
     def show_pads(self, ln):
         """Open a picture of the board footprint with its pad numbers, for
