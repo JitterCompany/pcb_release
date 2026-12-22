@@ -3058,6 +3058,29 @@ def test_footprint_marks_from_the_library():
           "footprint: without a project only the board's file is read")
 
 
+def test_waiver_for_one_board():
+    """Boards in one repo share attestations/waivers.toml. A waiver with a
+    board is used by that board only, and is never stale for the others."""
+    import tempfile
+    import waivers as WV
+    att = tempfile.mkdtemp()
+    WV.add(att, "polarity.wrong_pad", ["C1"], "why", "A. Person", "2026-01-01",
+           board="board-a")
+    WV.add(att, "polarity.wrong_pad", ["C9"], "why", "A. Person", "2026-01-01")
+    check([w.refs for w in WV.load(att, "board-a")] == [["C1"], ["C9"]],
+          "waiver: its own board sees it, and unscoped ones")
+    check([w.refs for w in WV.load(att, "board-b")] == [["C9"]],
+          "waiver: another board does not see it")
+    check(len(WV.load(att)) == 2, "waiver: without a board, all are read")
+    mk = lambda kind, w, detail: (kind, tuple(w.refs))
+    open_items, _ = WV.apply([], WV.load(att, "board-b"), "1", {"polarity.wrong_pad"}, mk)
+    check(open_items == [("waiver_stale", ("C9",))],
+          "waiver: another board's waiver is not reported stale", str(open_items))
+    WV.remove(att, WV.load(att, "board-a")[0])
+    check([w.refs for w in WV.load(att)] == [["C9"]],
+          "waiver: remove finds a waiver with a board")
+
+
 def test_two_clones_of_one_library():
     """--library names the clone tables are signed into; the board also pins
     the same library as a submodule. Each table is read once, from the
@@ -3126,7 +3149,8 @@ def main():
     for fn in (test_drawing_labels_give_names_not_numbering,
                test_unfilled_stub_says_so, test_no_connect_is_agreement,
                test_signed_tables_stay_valid, test_two_clones_of_one_library,
-               test_footprint_marks_from_the_library, test_defect_is_caught, test_polarity_is_not_lost,
+               test_footprint_marks_from_the_library,
+               test_waiver_for_one_board, test_defect_is_caught, test_polarity_is_not_lost,
                test_reference_pdf_to_pin_table, test_whole_token_matching,
                test_near_family_never_merges, test_enumeration_xor_decoder,
                test_extract_matches_hand_transcription,

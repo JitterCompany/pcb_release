@@ -408,7 +408,8 @@ def collect(parts, att, project=None, rev=None, waived=None):
         if var is not None and var.polarity and var.marked:
             items += datasheet_items(ln, var)
 
-    items, done = WV.apply(items, WV.load(att), rev, WAIVABLE,
+    board = os.path.basename(os.path.abspath(project)) if project else ""
+    items, done = WV.apply(items, WV.load(att, board), rev, WAIVABLE,
                            lambda kind, w, detail: Item(kind, "", w.refs,
                                                         WV.path_of(att), detail,
                                                         findings=[w]))
