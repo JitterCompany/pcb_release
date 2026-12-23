@@ -656,6 +656,11 @@ def extract_gbrjob(outdir):
         "soldermask_color": smask.get("Color", ""),
         "copper": copper,
         "dielectric": diel,
+        # (file name, Gerber X2 file function), for the README's file list
+        "files": [(os.path.basename(f.get("Path", "")), f.get("FileFunction", ""))
+                  for f in d.get("FilesAttributes", [])],
+        "drills": sorted(os.path.basename(f) for f in glob.glob(os.path.join(outdir, "*.drl"))),
+        "job": os.path.basename(jobs[0]),
     }
 
 def extract_edge_width(outdir):
@@ -916,6 +921,49 @@ def special_sections(fab):
         out += ["## Special layers"] + [f"- {l}" for l in other] + [""]
     return out
 
+SIDE = {"Top": "top", "Bot": "bottom", "Inr": "inner"}
+
+
+def files_section(gbr, res):
+    """Which file is which layer, in the shop's words: the Gerber X2 file functions
+    from the job file, plus the drill files. Stencils and assembly drawings only for
+    the sides that get one, so the list says what to use, not just what exists."""
+    files = gbr.get("files") or []
+    if not files:
+        return []
+    def by(kind):
+        return [(f, fn.split(",")) for f, fn in files if fn.split(",")[0] == kind]
+    L = ["## Files"]
+    for f, fn in sorted(by("Copper"), key=lambda x: int(x[1][1][1:]) if len(x[1]) > 1 else 0):
+        L.append(f"- Copper {fn[1]} ({SIDE.get(fn[2], fn[2]) if len(fn) > 2 else '?'}): {f}")
+    for kind, label in (("SolderMask", "Solder mask"), ("Legend", "Silkscreen")):
+        for f, fn in by(kind):
+            L.append(f"- {label} {SIDE.get(fn[1], fn[1]) if len(fn) > 1 else ''}: {f}")
+    for f, _fn in by("Profile"):
+        L.append(f"- Board outline: {f}")
+    for d in gbr.get("drills") or []:
+        kind = "non-plated holes" if "NPTH" in d.upper() else "plated holes"
+        L.append(f"- Drill, {kind}: {d}")
+    stencil = set(res.get("stencil") or [])
+    paste = [(f, SIDE.get(fn[1], fn[1])) for f, fn in by("SolderPaste") if len(fn) > 1]
+    if stencil:
+        for f, side in paste:
+            if side in stencil:
+                L.append(f"- Stencil {side}: {f}")
+        unused = [f for f, side in paste if side not in stencil]
+        if unused:
+            L.append(f"- Not used (no stencil on that side): {', '.join(unused)}")
+    else:
+        L.append("- No stencil")
+    for f, fn in by("AssemblyDrawing"):
+        side = SIDE.get(fn[1], fn[1]) if len(fn) > 1 else ""
+        if side in (res.get("assembly") or []):
+            L.append(f"- Assembly drawing {side} (outlines and designators): {f}")
+    if gbr.get("job"):
+        L.append(f"- Gerber job file (stackup, all of the above): {gbr['job']}")
+    return L + [""]
+
+
 def emit_readme(cfg, gbr, tent, counts, res, name):
     sz = gbr["size"]
     fab = cfg.get("fab", {})
@@ -939,6 +987,7 @@ def emit_readme(cfg, gbr, tent, counts, res, name):
          f"- Vias: {via_summary(tent)}",
          ""]
     L += stackup_lines(cfg, gbr) + [""]
+    L += files_section(gbr, res)
     L += special_sections(fab)
     L += ["## Other requirements",
           f"- RoHS: {'yes' if req.get('rohs', True) else 'no'}",
