@@ -923,13 +923,17 @@ def emit_readme(cfg, gbr, tent, counts, res, name):
     asm = res["assembly"] or ["(bare PCB, no assembly)"]
     flex = fab.get("flex", "none")
     pcb_type = "rigid FR-4" if flex in ("none", "") else flex   # -> "flex", "rigid-flex ..." otherwise
+    designer = str(cfg.get("board", {}).get("designer", "")).strip() or "the designer"
+    finish = gbr["finish"] or fab.get("surface_finish", "any")
+    if str(finish).strip().lower() in ("any", "") and req.get("rohs", True):
+        finish = "any lead-free (RoHS)"     # "any" alone also allows leaded HASL
     L = ["Manufacturing specification", "=" * 27, "",
          "## PCB",
          f"- PCB type: {pcb_type}",
          f"- Size: {sz.get('X','?')} x {sz.get('Y','?')} mm  (Edge.Cuts centerline)",
          f"- Layers: {gbr['layers']}",
          f"- Board thickness: {gbr['thickness']} mm",
-         f"- Surface finish: {gbr['finish'] or fab.get('surface_finish','any')}",
+         f"- Surface finish: {finish}",
          f"- Soldermask colour: {_color(gbr, fab)}",
          f"- Silkscreen colour: {fab.get('silkscreen_color','any')}",
          f"- Vias: {via_summary(tent)}",
@@ -949,6 +953,13 @@ def emit_readme(cfg, gbr, tent, counts, res, name):
         L += ["",
               f"Place only the parts listed in the BOM (BOM_{name}.csv).",
               "Pick & place positions are in all-pos.csv; see smd-pos.csv for the SMD components only.",
+              "",
+              f"Note 1: the BOM (BOM_{name}.csv) is leading. Do not place parts that are not in",
+              f"the BOM. If in doubt, contact {designer}.",
+              "",
+              "Note 2: use high-quality original parts as listed in the BOM (Manufacturer, MPN).",
+              "An 'Alt MPN' in the BOM is an approved alternative. If a part is not available,",
+              f"contact {designer} for approval of any other alternative.",
               ""]
     else:
         L.append("- No assembly (bare PCB)")
