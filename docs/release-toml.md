@@ -14,6 +14,7 @@ set, and the first run of a board without a config drops a copy beside the proje
 |---|---|---|
 | `name` | KiCad project name | Deliverable name (zips, BOM, STEP, PDFs) and the text required on the silkscreen. Set it when the board is called something other than its project file, e.g. project `my-project`, board `my-board-2`. |
 | `skip` | `[]` | Identity checks to skip: `"name"`, `"title"`, `"logo"`. Rarely needed. |
+| `designer` | `"the designer"` | Who the fab or PCBA shop contacts about the BOM and alternatives, in the manufacturing README. E.g. a company name. |
 | `date` | *unset* | `"auto"` stamps today into both title blocks on a `release`. Unset, or `"skip"`, leaves them alone. |
 
 ### Identity checks
@@ -53,7 +54,7 @@ a board whose design genuinely has not moved in years.
 
 | key | default | meaning |
 |---|---|---|
-| `surface_finish` | `"any"` | e.g. `"ENIG"`, `"HASL-LF"` |
+| `surface_finish` | `"any"` | e.g. `"ENIG"`, `"HASL-LF"`. With `requirements.rohs` (the default), `"any"` is written as "any lead-free (RoHS)". |
 | `soldermask_color` | `"any"` | taken from the KiCad stackup if set there |
 | `silkscreen_color` | `"any"` | |
 | `via_treatment` | `"any"` | e.g. `"tented both sides"`, cross-checked against KiCad's tenting/plugging/filling |

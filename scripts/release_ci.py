@@ -656,6 +656,11 @@ def extract_gbrjob(outdir):
         "soldermask_color": smask.get("Color", ""),
         "copper": copper,
         "dielectric": diel,
+        # (file name, Gerber X2 file function), for the README's file list
+        "files": [(os.path.basename(f.get("Path", "")), f.get("FileFunction", ""))
+                  for f in d.get("FilesAttributes", [])],
+        "drills": sorted(os.path.basename(f) for f in glob.glob(os.path.join(outdir, "*.drl"))),
+        "job": os.path.basename(jobs[0]),
     }
 
 def extract_edge_width(outdir):
@@ -916,48 +921,169 @@ def special_sections(fab):
         out += ["## Special layers"] + [f"- {l}" for l in other] + [""]
     return out
 
+SIDE = {"Top": "top", "Bot": "bottom", "Inr": "inner"}
+
+
+def _plain(lines):
+    """Helper output written for markdown ('## X', '- x') as plain text, so the whole
+    README reads the same in any viewer."""
+    out = []
+    for line in lines:
+        if line.startswith("## "):
+            out += [line[3:], "-" * len(line[3:])]
+        elif line.startswith("- "):
+            out.append("  " + line[2:])
+        else:
+            out.append(line)
+    return out
+
+
+def special_requests(fab):
+    """[fab] notes: one text, or a list of texts (each its own numbered request)."""
+    notes = fab.get("notes", "")
+    items = notes if isinstance(notes, list) else [notes]
+    return [str(n).strip() for n in items if str(n).strip() and str(n).strip().lower() != "any"]
+
+
+def _layer(path, name):
+    """'<name>-F_Cu.gtl' -> 'F_Cu': the shop sees the layer, not the full file name."""
+    base = os.path.splitext(os.path.basename(path))[0]
+    return base[len(name) + 1:] if base.startswith(name + "-") else base
+
+
+def files_section(gbr, name):
+    """Which file is which layer, from the Gerber X2 file functions in the job file.
+    Layer names, not full file names: the list is for finding a file, not for
+    reading line by line."""
+    files = gbr.get("files") or []
+    if not files:
+        return []
+    def layers(kind):
+        return [(_layer(f, name), fn.split(",")) for f, fn in files if fn.split(",")[0] == kind]
+    copper = sorted(layers("Copper"), key=lambda x: int(x[1][1][1:]) if len(x[1]) > 1 else 0)
+    cu = []
+    for i, (lay, fn) in enumerate(copper):
+        tag = fn[1] if len(fn) > 1 else ""
+        side = SIDE.get(fn[2], "") if len(fn) > 2 and fn[2] != "Inr" else ""
+        cu.append(f"{lay} ({tag}{' ' + side if side else ''})")
+    rows = [("Copper", ", ".join(cu)),
+            ("Solder mask", ", ".join(l for l, _ in layers("SolderMask"))),
+            ("Silkscreen", ", ".join(l for l, _ in layers("Legend"))),
+            ("Paste", ", ".join(l for l, _ in layers("SolderPaste"))),
+            ("Outline", ", ".join(l for l, _ in layers("Profile"))),
+            ("Assembly", ", ".join(l for l, _ in layers("AssemblyDrawing")))]
+    L = ["Files", "-----", f"Gerbers, named {name}-<layer>:"]
+    L += [f"  {k:<13} {v}" for k, v in rows if v]
+    drills = gbr.get("drills") or []
+    if drills:
+        kinds = [f"{_layer(d, name)}.drl ({'non-plated' if 'NPTH' in d.upper() else 'plated'})"
+                 for d in sorted(drills, key=lambda d: "NPTH" in d.upper())]
+        L.append(f"Drill:     {', '.join(kinds)}")
+    if gbr.get("job"):
+        L.append(f"Job file:  {gbr['job']}  (layers and stackup, for CAM import)")
+    return L + [""]
+
+
 def emit_readme(cfg, gbr, tent, counts, res, name):
+    """The manufacturing instructions, for a person at the fab or PCBA shop: what to
+    make first, then the PCB, the assembly with everything it needs in one place,
+    the standard notes, the board's own special requests, and the file list last."""
+    import textwrap
     sz = gbr["size"]
     fab = cfg.get("fab", {})
     req = cfg.get("requirements", {})
-    asm = res["assembly"] or ["(bare PCB, no assembly)"]
     flex = fab.get("flex", "none")
-    pcb_type = "rigid FR-4" if flex in ("none", "") else flex   # -> "flex", "rigid-flex ..." otherwise
-    L = ["Manufacturing specification", "=" * 27, "",
-         "## PCB",
-         f"- PCB type: {pcb_type}",
-         f"- Size: {sz.get('X','?')} x {sz.get('Y','?')} mm  (Edge.Cuts centerline)",
-         f"- Layers: {gbr['layers']}",
-         f"- Board thickness: {gbr['thickness']} mm",
-         f"- Surface finish: {gbr['finish'] or fab.get('surface_finish','any')}",
-         f"- Soldermask colour: {_color(gbr, fab)}",
-         f"- Silkscreen colour: {fab.get('silkscreen_color','any')}",
-         f"- Vias: {via_summary(tent)}",
-         ""]
-    L += stackup_lines(cfg, gbr) + [""]
-    L += special_sections(fab)
-    L += ["## Other requirements",
-          f"- RoHS: {'yes' if req.get('rohs', True) else 'no'}",
-          f"- UL94 V-0: {'yes' if req.get('ul94_v0', True) else 'no'}",
-          "",
-          "## Assembly"]
-    if res["assembly"]:
-        fabref = {"top": "F.Fab", "bottom": "B.Fab"}
-        for side in res["assembly"]:
-            L.append(f"- {side.capitalize()} side: {counts['smd'][side]} SMD, {counts['tht'][side]} THT "
-                     f"(components on {fabref[side]})")
-        L += ["",
-              f"Place only the parts listed in the BOM (BOM_{name}.csv).",
-              "Pick & place positions are in all-pos.csv; see smd-pos.csv for the SMD components only.",
-              ""]
+    pcb_type = "FR-4" if flex in ("none", "") else flex
+    designer = str(cfg.get("board", {}).get("designer", "")).strip() or "the designer"
+    finish = gbr["finish"] or fab.get("surface_finish", "any")
+    if str(finish).strip().lower() in ("any", "") and req.get("rohs", True):
+        finish = "any lead-free (RoHS)"     # "any" alone also allows leaded HASL
+    sides = res["assembly"] or []
+    stencil = res.get("stencil") or []
+    if not sides:
+        what, head = "not assembled (bare PCB)", "Assembly: none (bare PCB)"
+    elif len(sides) > 1:
+        what, head = "assembled on BOTH sides (top and bottom)", "Assembly: BOTH sides (top and bottom)"
     else:
-        L.append("- No assembly (bare PCB)")
-        if res["stencil"]:               # a stencil is a separate deliverable for a bare-PCB order
-            L.append(f"- Stencils: {', '.join(res['stencil'])}")
-        L.append("")
-    if fab.get("notes", "any") not in ("any", ""):
-        L += ["## Notes", fab["notes"], ""]
-    return "\n".join(L) + "\n"
+        what = f"assembled on the {sides[0].upper()} side only"
+        head = f"Assembly: {sides[0].upper()} side only"
+    requests = special_requests(fab)
+    title = f"{name}  -  manufacturing instructions"
+    L = ["=" * len(title), title, "=" * len(title), "",
+         f"Summary: {gbr['layers']}-layer {pcb_type} PCB, {what}."]
+    if requests:
+        L.append(f"         See SPECIAL REQUESTS below ({len(requests)}).")
+    L.append("")
+
+    su = cfg.get("stackup", {})
+    standard = su.get("spec", "standard") == "standard"
+    cu_um = round(float(gbr["copper"][0].get("Thickness", 0)) * 1000) if gbr["copper"] else "?"
+    material = f"{pcb_type}{', UL94 V-0' if req.get('ul94_v0', True) else ''}"
+    L += ["PCB", "---",
+          f"Size:            {sz.get('X','?')} x {sz.get('Y','?')} mm  (outline: Edge_Cuts)",
+          f"Layers:          {gbr['layers']} copper, {gbr['thickness']} mm, {material}"]
+    if standard:
+        L.append(f"Stackup:         any standard {gbr['layers']}-layer stackup, {cu_um} um copper, "
+                 f"no impedance control")
+    else:
+        L.append("Stackup:         see STACKUP below")
+    L += [f"Surface finish:  {finish}",
+          f"Colours:         {_color(gbr, fab)} solder mask, {fab.get('silkscreen_color', 'any')} silkscreen",
+          f"Vias:            {via_summary(tent)}"]
+    if not req.get("rohs", True):
+        L.append("RoHS:            not required")
+    if req.get("ipc_class"):
+        L.append(f"IPC class:       {req['ipc_class']}")
+    L.append("")
+    if not standard:
+        L += _plain(stackup_lines(cfg, gbr)) + [""]
+    L += _plain(special_sections(fab))
+
+    L += [head, "-" * len(head)]
+    if sides:
+        def parts(side):
+            smd, tht = counts["smd"][side], counts["tht"][side]
+            return f"{smd} SMD" + (f" + {tht} through-hole" if tht else "")
+        if len(sides) == 1:
+            L.append(f"Parts:              {parts(sides[0])}, all on {sides[0]}")
+        else:
+            L += [f"Parts:              {sides[0]}: {parts(sides[0])}"] + \
+                 [f"                    {s}: {parts(s)}" for s in sides[1:]]
+        fabl = {"top": "F_Fab", "bottom": "B_Fab"}
+        L += [f"BOM:                BOM_{name}.csv  (see notes 1 and 2)",
+              "Pick & place:       all-pos.csv  (smd-pos.csv: SMD parts only)"]
+        if len(sides) == 1:
+            L.append(f"Assembly drawing:   {fabl[sides[0]]}  (outlines and designators)")
+        else:
+            L.append("Assembly drawings:  " + ", ".join(f"{fabl[s]} ({s})" for s in sides))
+    if stencil:
+        if len(stencil) == 1:
+            L.append(f"Stencil:            {stencil[0]} only  ({paste_name(stencil[0])})")
+        else:
+            L.append("Stencils:           two: " + " and ".join(f"{s} ({paste_name(s)})" for s in stencil))
+    elif sides:
+        L.append("Stencil:            none")
+    L.append("")
+
+    wrap = lambda text, n: textwrap.fill(text, 78, initial_indent=f"{n}. ", subsequent_indent="   ")
+    if sides:
+        L += ["Notes", "-----",
+              wrap(f"The BOM is leading. Do not place parts that are not in the BOM. "
+                   f"If in doubt, contact {designer}.", 1),
+              wrap(f"Use high-quality original parts as listed in the BOM (manufacturer + MPN). "
+                   f'An "Alt MPN" in the BOM is an approved alternative. For any other '
+                   f"alternative, contact {designer} for approval first.", 2),
+              ""]
+    if requests:
+        L += ["SPECIAL REQUESTS", "----------------"]
+        L += [wrap(r, i) for i, r in enumerate(requests, 1)] + [""]
+    L += files_section(gbr, name)
+    return "\n".join(L).rstrip("\n") + "\n"
+
+
+def paste_name(side):
+    return {"top": "F_Paste", "bottom": "B_Paste"}.get(side, side)
+
 
 # ----------------------------- checks -----------------------------
 def make_board_alias(pd, stem, name):
